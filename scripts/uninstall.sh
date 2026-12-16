@@ -3,6 +3,9 @@
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run as root (sudo)" >&2; exit 1; }
 OVERLAY=sun60i-a733-morse-spi
+systemctl disable --now halow.service 2>/dev/null || true
+rm -f /etc/systemd/system/halow.service /usr/local/sbin/halow-up /etc/default/halow
+systemctl daemon-reload
 modprobe -r morse 2>/dev/null || true
 rm -f "/lib/modules/$(uname -r)/updates/morse.ko"; depmod -a
 rm -f /etc/modprobe.d/morse.conf /etc/NetworkManager/conf.d/99-unmanaged-halow.conf

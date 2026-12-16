@@ -2,6 +2,8 @@
 # Install the prebuilt MM6108 Wi-Fi HaLow bundle on an Orange Pi 4 Pro
 # running Armbian with kernel 6.6.98-vendor-sun60iw2.
 #   sudo ./scripts/install.sh
+#
+# Optional: HALOW_AUTOSTART=ap|sta|none skips the "start at boot?" question.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -50,6 +52,36 @@ systemctl reload NetworkManager 2>/dev/null || true
 for f in configs/*.conf; do
 	[[ -e /etc/$(basename "$f") ]] || install -m 0600 "$f" /etc/
 done
+
+echo "==> Startup service (optional)"
+install -m 0755 sbin/halow-up /usr/local/sbin/halow-up
+install -m 0644 etc/systemd/system/halow.service /etc/systemd/system/halow.service
+[[ -e /etc/default/halow ]] || install -m 0644 etc/default/halow /etc/default/halow
+systemctl daemon-reload
+
+mode="${HALOW_AUTOSTART:-}"
+if [[ -z $mode && -t 0 ]]; then
+	echo
+	echo "Start Wi-Fi HaLow automatically at boot?"
+	echo "  1) No (default)"
+	echo "  2) Yes, as an access point  (uses /etc/hostapd_s1g.conf)"
+	echo "  3) Yes, as a station        (uses /etc/wpa_supplicant_s1g.conf)"
+	read -r -p "Choose [1-3]: " ans || ans=1
+	case "$ans" in 2) mode=ap ;; 3) mode=sta ;; *) mode=none ;; esac
+fi
+case "${mode:-none}" in
+ap | sta)
+	sed -i "s/^HALOW_MODE=.*/HALOW_MODE=$mode/" /etc/default/halow
+	systemctl enable halow.service
+	echo "halow.service enabled in $mode mode. Edit /etc/default/halow and the $([[ $mode == ap ]] && echo hostapd_s1g || echo wpa_supplicant_s1g).conf SSID and password before rebooting."
+	;;
+none)
+	echo "Not enabled. Turn it on later with: sudo systemctl enable --now halow"
+	;;
+*)
+	die "HALOW_AUTOSTART must be ap, sta or none"
+	;;
+esac
 
 echo
 echo "Installed. Power off, fit the antenna, seat the HAT, boot, then run: sudo ./scripts/verify.sh"

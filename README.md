@@ -25,6 +25,9 @@ bin/                                    morse_cli, hostapd_s1g, hostapd_cli_s1g,
 etc/modprobe.d/morse.conf               enable_ext_xtal_init=1
 etc/NetworkManager/conf.d/              Keeps NetworkManager off wlan1
 configs/                                Example AP and station configs
+etc/systemd/system/halow.service        Optional service that starts HaLow at boot
+etc/default/halow                       Settings for that service
+sbin/halow-up                           Script the service runs
 scripts/                                install.sh, verify.sh, uninstall.sh
 SHA256SUMS                              Checksums of every binary
 ```
@@ -74,7 +77,37 @@ Allwinner bank numbers: PA=0, PB=1, PC=2, PD=3, PE=4.
 5. **No `CONFIG_CRC7` in the vendor kernel.** The driver carries its own `crc7_be()`.
 6. **S1G userspace.** Debian's hostapd and wpa_supplicant don't support 802.11ah, so Morse Micro's `hostap` fork and `morse_cli` (built with `CONFIG_MORSE_TRANS_NL80211=1`) are included.
 
-## Use
+## Start at boot (optional)
+
+The installer asks whether HaLow should start at boot, and in which mode:
+
+- **Access point**: runs `hostapd_s1g` with `/etc/hostapd_s1g.conf` and gives `wlan1` the address `10.42.0.1/24`.
+- **Station**: runs `wpa_supplicant_s1g` with `/etc/wpa_supplicant_s1g.conf` and gets an address by DHCP. You can set a static one instead.
+
+To skip the question, for example in a script, set the answer up front: `sudo HALOW_AUTOSTART=ap ./scripts/install.sh` (accepts `ap`, `sta` or `none`).
+
+Settings are in `/etc/default/halow`:
+
+```bash
+HALOW_MODE=ap            # ap or sta
+HALOW_IF=wlan1
+AP_ADDR=10.42.0.1/24     # AP mode
+STA_ADDR=dhcp            # STA mode: dhcp or e.g. 10.42.0.2/24
+STA_GATEWAY=             # STA mode, static address only
+```
+
+Change the SSID and password in the hostapd or wpa_supplicant config **before** you enable the service. To manage it later:
+
+```bash
+sudo systemctl enable --now halow    # turn on
+sudo systemctl disable --now halow   # turn off
+systemctl status halow               # check
+journalctl -u halow -b               # logs
+```
+
+The service loads the driver, waits up to 30 seconds for `wlan1` to appear, and restarts itself if it fails. In AP mode it does not hand out addresses. If clients need DHCP, run `dnsmasq` on `wlan1` too.
+
+## Running an AP or station by hand
 
 Edit `ssid` and `sae_password` in `/etc/hostapd_s1g.conf` or `/etc/wpa_supplicant_s1g.conf` first.
 

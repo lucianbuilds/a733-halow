@@ -1,0 +1,17 @@
+[Unit]
+Description=Wi-Fi HaLow (MM6108) access point or station
+Documentation=https://github.com/lucianbuilds/a733-halow
+After=network-pre.target systemd-modules-load.service
+Wants=network-pre.target
+Before=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/halow
+ExecStart=/usr/local/sbin/halow-up
+ExecStopPost=-/bin/sh -c 'ip addr flush dev "${HALOW_IF:-wlan1}"'
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

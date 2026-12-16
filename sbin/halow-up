@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Bring up Wi-Fi HaLow as an AP or a station. Started by halow.service.
+# Settings come from /etc/default/halow.
+set -euo pipefail
+
+HALOW_MODE=ap HALOW_IF=wlan1 AP_ADDR=10.42.0.1/24 STA_ADDR=dhcp STA_GATEWAY='' WAIT_SECS=30
+[[ -r /etc/default/halow ]] && . /etc/default/halow
+
+log() { echo "halow: $*"; }
+
+modprobe morse
+
+for ((i = 0; i < WAIT_SECS; i++)); do
+	ip link show "$HALOW_IF" >/dev/null 2>&1 && break
+	sleep 1
+done
+ip link show "$HALOW_IF" >/dev/null 2>&1 || { log "$HALOW_IF did not appear after ${WAIT_SECS}s (check: dmesg | grep -i morse)"; exit 1; }
+
+ip addr flush dev "$HALOW_IF"
+ip link set "$HALOW_IF" up
+
+case "$HALOW_MODE" in
+ap)
+	[[ -r /etc/hostapd_s1g.conf ]] || { log "/etc/hostapd_s1g.conf missing"; exit 1; }
+	ip addr add "$AP_ADDR" dev "$HALOW_IF"
+	log "starting access point on $HALOW_IF ($AP_ADDR)"
+	exec /usr/local/bin/hostapd_s1g /etc/hostapd_s1g.conf
+	;;
+sta)
+	[[ -r /etc/wpa_supplicant_s1g.conf ]] || { log "/etc/wpa_supplicant_s1g.conf missing"; exit 1; }
+	log "joining HaLow network on $HALOW_IF"
+	/usr/local/bin/wpa_supplicant_s1g -D nl80211 -i "$HALOW_IF" -c /etc/wpa_supplicant_s1g.conf &
+	wpa_pid=$!
+	trap 'kill "$wpa_pid" 2>/dev/null' EXIT TERM INT
+	if [[ "$STA_ADDR" == dhcp ]]; then
+		if command -v dhcpcd >/dev/null; then
+			dhcpcd -b -q "$HALOW_IF"
+		elif command -v dhclient >/dev/null; then
+			dhclient -nw "$HALOW_IF"
+		elif command -v udhcpc >/dev/null; then
+			udhcpc -b -i "$HALOW_IF"
+		else
+			log "no DHCP client found (install dhcpcd-base), or set a static STA_ADDR"
+		fi
+	else
+		ip addr add "$STA_ADDR" dev "$HALOW_IF"
+		[[ -n "$STA_GATEWAY" ]] && ip route replace default via "$STA_GATEWAY" dev "$HALOW_IF"
+	fi
+	wait "$wpa_pid"
+	;;
+*)
+	log "unknown HALOW_MODE '$HALOW_MODE' (use ap or sta)"
+	exit 1
+	;;
+esac

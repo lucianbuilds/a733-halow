@@ -1,0 +1,21 @@
+# Settings for halow.service (Wi-Fi HaLow at boot).
+# Enable with: sudo systemctl enable --now halow
+
+# ap  = run as an access point (hostapd_s1g, uses /etc/hostapd_s1g.conf)
+# sta = join an existing HaLow network (wpa_supplicant_s1g, uses /etc/wpa_supplicant_s1g.conf)
+HALOW_MODE=ap
+
+# HaLow network interface
+HALOW_IF=wlan1
+
+# AP mode: static address for the HaLow interface
+AP_ADDR=10.42.0.1/24
+
+# STA mode: "dhcp" or a static address such as 10.42.0.2/24
+STA_ADDR=dhcp
+
+# STA mode: optional default gateway when STA_ADDR is static (leave empty for none)
+STA_GATEWAY=
+
+# Seconds to wait for the interface to appear after the driver loads
+WAIT_SECS=30
