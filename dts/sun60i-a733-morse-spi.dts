@@ -1,21 +1,3 @@
-// SPDX-License-Identifier: GPL-2.0
-/*
- * Heltec HT-HC01P (Morse Micro MM6108, SPI) on the Orange Pi 4 Pro 40-pin header.
- * Target: Armbian vendor kernel 6.6.y for Allwinner A733 (sun60iw2).
- *
- *   HAT signal  header pin  A733 pin
- *   MOSI        19          PE2   (spi3)
- *   MISO        21          PE3   (spi3)
- *   SCLK        23          PE1   (spi3)
- *   CS0         24          PE12  (spi3)
- *   WAKE         5          PB3   power-gpios[0]
- *   BUSY        26          PE4   power-gpios[1]  (taken away from SPI3_CS1)
- *   IRQ         22          PD23  spi-irq-gpios
- *   RESET       29          PD0   reset-gpios
- *
- * Do not add a pinctrl-0 to mm6108@0: sunxi pinctrl would then claim PD0
- * as an input and the driver could no longer reset the radio.
- */
 /dts-v1/;
 /plugin/;
 
@@ -56,9 +38,9 @@
 				compatible = "morsemicro,mm6108-spi";
 				reg = <0>;
 				spi-max-frequency = <20000000>;
-				reset-gpios = <&pio 3 0 0>;			/* PD0  */
-				power-gpios = <&pio 1 3 0>, <&pio 4 4 0>;	/* PB3 WAKE, PE4 BUSY */
-				spi-irq-gpios = <&pio 3 23 0>;			/* PD23 */
+				reset-gpios = <&pio 3 0 0>;
+				power-gpios = <&pio 1 3 0>, <&pio 4 4 0>;
+				spi-irq-gpios = <&pio 3 23 0>;
 				status = "okay";
 			};
 		};

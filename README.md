@@ -1,60 +1,56 @@
-# Wi-Fi HaLow (Morse Micro MM6108) on the Orange Pi 4 Pro (Allwinner A733)
+# Wi-Fi HaLow (MM6108) for the Orange Pi 4 Pro (Allwinner A733)
 
-This repo gets the **Heltec HT-HC01P V2** Raspberry Pi HAT working on an **Orange Pi 4 Pro** running Armbian. The HAT carries a Morse Micro MM6108 802.11ah radio and talks to the board over SPI.
+This is a prebuilt, tested bundle that gets the **Heltec HT-HC01P V2** Raspberry Pi HAT (Morse Micro MM6108, 802.11ah over SPI) running on an **Orange Pi 4 Pro** with Armbian.
 
 | | |
 |---|---|
 | Board | Orange Pi 4 Pro, Allwinner A733 (`sun60iw2`) |
-| OS | Armbian Debian Trixie, vendor kernel `6.6.98-vendor-sun60iw2` |
-| Radio | Heltec HT-HC01P V2.0 (MM6108-MF08651 module, SPI) |
-| Morse release | `mm6108-2.3.0` (driver, firmware, `morse_cli`, `hostap`) |
+| OS | Armbian, Debian Trixie, kernel **`6.6.98-vendor-sun60iw2`** |
+| Radio | Heltec HT-HC01P V2.0 HAT (MM6108, SPI) |
+| Driver | Morse Micro `morse_driver` `rel_mm6108_2_3_0_2026_Nov_08` |
+| Firmware | Morse Micro `mm6108.bin` from release mm6108-2.3.0 |
 
-## What's in here
+> `morse.ko` only loads on kernel `6.6.98-vendor-sun60iw2`. The installer checks this and stops if your kernel doesn't match.
 
-| Path | Purpose |
-|---|---|
-| `patches/` | A patch for Morse's `morse_driver` that adds a `crc7_be()` fallback, needed because the Armbian vendor kernel is built without `CONFIG_CRC7` |
-| `dts/sun60i-a733-morse-spi.dts` | Device tree overlay that binds the MM6108 to `spi3` on the 40-pin header |
-| `scripts/install.sh` | Builds and installs everything from source on the board |
-| `scripts/install-prebuilt.sh` | Installs a release tarball (only works on the exact kernel it was built for) |
-| `scripts/verify.sh` | Checks the overlay, the module, the interface and the firmware version |
-| `configs/` | Example `hostapd_s1g` (AP) and `wpa_supplicant_s1g` (station) configs |
-| `.github/workflows/build.yml` | CI that builds `morse.ko` and the S1G tools against the Armbian vendor headers and publishes a release tarball |
+## Contents
 
-Morse Micro's firmware and BCF blobs are **not** stored in this repo. The installer pulls them from [MorseMicro/morse-firmware](https://github.com/MorseMicro/morse-firmware) at the pinned tag. Release tarballs include them unmodified, along with Morse's binary licence, as that licence allows.
+```
+modules/morse.ko                        Morse Micro driver, SPI build (debug symbols stripped)
+overlay/sun60i-a733-morse-spi.dtbo      Compiled device tree overlay
+dts/sun60i-a733-morse-spi.dts           Source of the overlay
+firmware/mm6108.bin                     Morse Micro MM6108 firmware (unmodified)
+firmware/bcf_HC01P-V2.bin               Board config file (Morse Micro bcf_mf08651_us.bin, unmodified)
+firmware/LICENSE.morse-firmware         Morse Micro binary licence covering the two files above
+bin/                                    morse_cli, hostapd_s1g, hostapd_cli_s1g, wpa_supplicant_s1g, wpa_cli_s1g
+etc/modprobe.d/morse.conf               enable_ext_xtal_init=1
+etc/NetworkManager/conf.d/              Keeps NetworkManager off wlan1
+configs/                                Example AP and station configs
+scripts/                                install.sh, verify.sh, uninstall.sh
+SHA256SUMS                              Checksums of every binary
+```
 
-## Quick start (build on the board)
+## Install
 
 ```bash
-sudo apt install -y git
 git clone https://github.com/lucianbuilds/a733-halow.git
 cd a733-halow
-sudo ./scripts/install.sh        # roughly 15 to 25 minutes on the board
+sha256sum -c SHA256SUMS
+sudo ./scripts/install.sh
 sudo poweroff
 ```
 
-Then **fit the antenna before you power up**, because running the RF front end without a load can damage it. Seat the HAT on the 40-pin header, boot, and run:
+1. **Fit the antenna before you power on.** Transmitting with nothing on the SMA connector can damage the RF front end.
+2. Seat the HAT on the 40-pin header and boot.
+3. Run `sudo ./scripts/verify.sh`. You should see:
 
-```bash
-sudo ./scripts/verify.sh
+```
+Morse_cli Version: rel_mm6108_2_3_0_2026_Nov_08
+FW Version: rel_mm6108_2_3_0_2026_Nov_08
 ```
 
-`morse_cli -i wlan1 version` should report `rel_mm6108_2_3_0_...` for both the CLI and the firmware.
+To remove everything, run `sudo ./scripts/uninstall.sh`.
 
-The installer reads these environment overrides: `COUNTRY` (default `US`), `BCF` (default `bcf_mf08651_us.bin`; use `bcf_mf08651_jp.bin` for Japan), `HALOW_IF` (default `wlan1`) and `MORSE_TAG`. You can run a single stage with `sudo ./scripts/install.sh driver` (stages: `deps firmware driver overlay tools config`).
-
-## Quick start (prebuilt release)
-
-If your board runs the same kernel release as a [release](../../releases), download it, then:
-
-```bash
-tar xzf a733-halow-*.tar.gz && cd a733-halow-*/
-sudo ./install-prebuilt.sh
-```
-
-The script refuses to install if `uname -r` doesn't match the kernel the module was built for.
-
-## Wiring (HAT to Orange Pi 4 Pro)
+## Wiring
 
 | HAT signal | Header pin | A733 pin | Device tree |
 |---|---|---|---|
@@ -69,22 +65,21 @@ The script refuses to install if `uname -r` doesn't match the kernel the module 
 
 Allwinner bank numbers: PA=0, PB=1, PC=2, PD=3, PE=4.
 
-## Why each fix is needed
+## What had to change for the A733
 
-1. **Header package name.** Armbian calls it `linux-headers-vendor-sun60iw2`, not `linux-headers-$(uname -r)`.
-2. **SPI3, not SPI0.** Header pins 19, 21, 23 and 24 are `spi3` on this board.
-3. **PE4 belongs to SPI3_CS1 in the stock DTB.** The overlay drops PE4 from `spi3_pin_default`/`spi3_pin_sleep` and sets `sunxi,spi-num-cs = <1>` so the driver can use PE4 as BUSY.
-4. **DT binding details.** The compatible string is `morsemicro,mm6108-spi`, WAKE and BUSY go together in `power-gpios`, and the `mm6108@0` node must **not** have a `pinctrl-0`, or sunxi pinctrl claims PD0 as an input and the driver can't reset the chip.
-5. **External crystal.** The HT-HC01P needs `enable_ext_xtal_init=1`, otherwise CMD63 fails with `-70` (`-ECOMM`). The installer sets it in `/etc/modprobe.d/morse.conf`.
-6. **No `CONFIG_CRC7`.** The vendor kernel doesn't export `crc7_be`, so the patch adds a copy of `lib/crc7.c`. Morse's `-Werror` is also dropped, because the vendor toolchain raises warnings that Morse doesn't see.
-7. **Stock hostapd/wpa_supplicant can't do S1G.** Morse's `hostap` fork and `morse_cli` (with `CONFIG_MORSE_TRANS_NL80211=1`) are built instead.
+1. **SPI3, not SPI0.** Header pins 19, 21, 23 and 24 are `spi3` on this board.
+2. **PE4 is SPI3_CS1 in the stock DTB.** The overlay removes PE4 from `spi3_pin_default` and `spi3_pin_sleep` and sets `sunxi,spi-num-cs = <1>`, which frees PE4 for BUSY.
+3. **Binding.** The compatible string is `morsemicro,mm6108-spi`, WAKE and BUSY go together in `power-gpios`, and `mm6108@0` must **not** have `pinctrl-0`. If it does, sunxi pinctrl claims PD0 as an input and the driver can't reset the chip.
+4. **External crystal.** The HT-HC01P needs `enable_ext_xtal_init=1`. Without it, CMD63 fails with `-70` (`-ECOMM`).
+5. **No `CONFIG_CRC7` in the vendor kernel.** The driver carries its own `crc7_be()`.
+6. **S1G userspace.** Debian's hostapd and wpa_supplicant don't support 802.11ah, so Morse Micro's `hostap` fork and `morse_cli` (built with `CONFIG_MORSE_TRANS_NL80211=1`) are included.
 
-## Running an access point or a station
+## Use
 
-Edit `ssid` and `sae_password` in `/etc/hostapd_s1g.conf` (or `/etc/wpa_supplicant_s1g.conf`) first.
+Edit `ssid` and `sae_password` in `/etc/hostapd_s1g.conf` or `/etc/wpa_supplicant_s1g.conf` first.
 
 ```bash
-# Access point: US channel 40, 4 MHz, op class 70, WPA3-SAE
+# Access point: US channel 40, 4 MHz, 922 MHz, WPA3-SAE
 sudo ip addr add 10.42.0.1/24 dev wlan1
 sudo hostapd_s1g /etc/hostapd_s1g.conf
 
@@ -93,14 +88,11 @@ sudo wpa_supplicant_s1g -D nl80211 -i wlan1 -c /etc/wpa_supplicant_s1g.conf -B
 sudo dhclient wlan1
 ```
 
-Without a second HaLow radio you can still confirm transmission with `sudo morse_cli stats`, or watch an RTL-SDR tuned near 921 MHz while you send broadcast UDP on `wlan1`.
+Without a second HaLow radio, you can still confirm transmission with `sudo morse_cli stats`, or with an RTL-SDR tuned near 921 MHz while you send broadcast UDP on `wlan1`.
 
-## Uninstall
+## Sources and licences
 
-```bash
-sudo ./scripts/uninstall.sh
-```
-
-## Licences
-
-The patch, overlay and scripts in this repo are GPL-2.0, the same licence as `morse_driver`. Morse Micro's firmware and BCF files are covered by Morse Micro's Binary Distribution Licence, which is shipped next to them in every release.
+- Driver: [MorseMicro/morse_driver](https://github.com/MorseMicro/morse_driver) (Dual BSD/GPL)
+- Firmware and BCF: [MorseMicro/morse-firmware](https://github.com/MorseMicro/morse-firmware), redistributed unmodified under the Morse Micro Binary Distribution Licence (`firmware/LICENSE.morse-firmware`), for use only with Morse Micro HaLow hardware
+- Tools: [MorseMicro/morse_cli](https://github.com/MorseMicro/morse_cli), [MorseMicro/hostap](https://github.com/MorseMicro/hostap) (BSD)
+- The overlay, scripts and docs in this repo are GPL-2.0 (`LICENSE`).
