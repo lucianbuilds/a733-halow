@@ -6,7 +6,7 @@ ok()  { printf '  [ok]   %s\n' "$*"; }
 bad() { printf '  [FAIL] %s\n' "$*"; fail=1; }
 
 grep -q sun60i-a733-morse-spi /boot/armbianEnv.txt 2>/dev/null && ok "overlay listed in armbianEnv.txt" || bad "overlay missing from /boot/armbianEnv.txt"
-if find /proc/device-tree -maxdepth 4 -name 'mm6108@0' 2>/dev/null | grep -q .; then
+if find /proc/device-tree/ -maxdepth 4 -name 'mm6108@0' 2>/dev/null | grep -q .; then
 	ok "mm6108@0 is in the live device tree"
 else
 	bad "mm6108@0 not in the live device tree (overlay not applied, reboot?)"
