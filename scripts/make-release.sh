@@ -13,7 +13,7 @@ out="dist/$name"
 rm -rf "$out" "dist/$name.tar.gz" "dist/$name.tar.gz.sha256"
 mkdir -p "$out/src"
 git archive --format=tar HEAD | tar -C "$out" -xf -
-git clone -q --depth 1 --branch "$MORSE_TAG" --recurse-submodules --shallow-submodules \
+git -c advice.detachedHead=false clone -q --depth 1 --branch "$MORSE_TAG" --recurse-submodules --shallow-submodules \
 	https://github.com/MorseMicro/morse_driver.git "$out/src/morse_driver"
 rm -rf "$out/src/morse_driver/.git" "$out/src/morse_driver/mmrc-submodule/.git"
 echo "$MORSE_TAG" > "$out/src/morse_driver/MORSE_TAG"

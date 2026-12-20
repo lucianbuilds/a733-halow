@@ -50,7 +50,7 @@ if [[ -z $src && -f src/morse_driver/spi.c ]]; then
 	src=src/morse_driver
 elif [[ -z $src ]]; then
 	src="$(mktemp -d)/morse_driver"
-	git clone -q --depth 1 --branch "$MORSE_TAG" --recurse-submodules --shallow-submodules \
+	git -c advice.detachedHead=false clone -q --depth 1 --branch "$MORSE_TAG" --recurse-submodules --shallow-submodules \
 		https://github.com/MorseMicro/morse_driver.git "$src"
 fi
 [[ -f $src/spi.c && -f $src/mmrc-submodule/src/core/mmrc.c ]] || die "$src is not a complete morse_driver checkout (submodule missing?)"
