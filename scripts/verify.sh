@@ -12,6 +12,11 @@ else
 	bad "mm6108@0 not in the live device tree (overlay not applied, reboot?)"
 fi
 [[ -f /lib/firmware/morse/mm6108.bin ]] && ok "firmware present" || bad "/lib/firmware/morse/mm6108.bin missing"
+if command -v dkms >/dev/null && dkms status -m morse -k "$(uname -r)" 2>/dev/null | grep -q installed; then
+	ok "morse.ko built by DKMS for $(uname -r)"
+else
+	bad "no DKMS build of morse for $(uname -r) (sudo dkms autoinstall, or run install.sh again)"
+fi
 lsmod | grep -q '^morse ' && ok "morse module loaded" || bad "morse module not loaded (sudo modprobe morse; dmesg | grep -i morse)"
 ip link show "$HALOW_IF" >/dev/null 2>&1 && ok "$HALOW_IF exists" || bad "$HALOW_IF missing"
 if command -v morse_cli >/dev/null; then
