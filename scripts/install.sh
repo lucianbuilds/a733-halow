@@ -1,32 +1,83 @@
 #!/usr/bin/env bash
-# Install the prebuilt MM6108 Wi-Fi HaLow bundle on an Orange Pi 4 Pro
-# running Armbian with kernel 6.6.98-vendor-sun60iw2.
+# Install Wi-Fi HaLow (MM6108) support on an Orange Pi 4 Pro running Armbian.
 #   sudo ./scripts/install.sh
 #
-# Optional: HALOW_AUTOSTART=ap|sta|none skips the "start at boot?" question.
+# The morse.ko driver is built on the board with DKMS, so it is rebuilt
+# automatically when the kernel is updated.
+#
+# Optional settings:
+#   HALOW_AUTOSTART=ap|sta|none   skip the "start at boot?" question
+#   HALOW_COUNTRY=US              regulatory country written to morse.conf
+#   MORSE_DRIVER_SRC=/path        use this morse_driver checkout instead of
+#                                 src/morse_driver or a fresh clone
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-KREL_BUILT="6.6.98-vendor-sun60iw2"
+MORSE_TAG="mm6108-2.3.0"
+DKMS_NAME="morse"
+DKMS_VER="2.3.0"
+KREL_TESTED="6.6.98-vendor-sun60iw2"
+KREL="$(uname -r)"
 OVERLAY="sun60i-a733-morse-spi"
 ENV_FILE="/boot/armbianEnv.txt"
+COUNTRY="${HALOW_COUNTRY:-US}"
 
 die() { echo "error: $*" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || die "run as root (sudo)"
 [[ "$(uname -m)" == aarch64 ]] || die "run this on the Orange Pi (aarch64)"
 [[ -f $ENV_FILE ]] || die "$ENV_FILE not found; this bundle targets Armbian"
-if [[ "$(uname -r)" != "$KREL_BUILT" ]]; then
-	die "morse.ko was built for $KREL_BUILT but this board runs $(uname -r)"
+[[ $COUNTRY =~ ^[A-Z]{2}$ ]] || die "HALOW_COUNTRY must be a two-letter code such as US"
+if [[ $KREL != "$KREL_TESTED" ]]; then
+	echo "warning: tested on $KREL_TESTED, this board runs $KREL. DKMS will try to build for it anyway."
 fi
+
+echo "==> Build tools and kernel headers"
+apt-get update
+apt-get install -y --no-install-recommends dkms build-essential bc patch git ca-certificates
+if [[ ! -e /lib/modules/$KREL/build/Makefile ]]; then
+	apt-get install -y linux-headers-vendor-sun60iw2 || apt-get install -y "linux-headers-$KREL" || true
+fi
+[[ -e /lib/modules/$KREL/build/Makefile ]] ||
+	die "no kernel headers for $KREL. Run 'sudo apt upgrade', reboot so the running kernel matches the headers, then run this again."
 
 echo "==> Runtime libraries"
 apt-get install -y --no-install-recommends libnl-3-200 libnl-genl-3-200 libnl-route-3-200 libusb-1.0-0 libssl3t64 2>/dev/null ||
 	apt-get install -y --no-install-recommends libnl-3-200 libnl-genl-3-200 libnl-route-3-200 libusb-1.0-0 libssl3
 
-echo "==> Kernel module"
-install -D -m 0644 modules/morse.ko "/lib/modules/$KREL_BUILT/updates/morse.ko"
-depmod -a "$KREL_BUILT"
-install -D -m 0644 etc/modprobe.d/morse.conf /etc/modprobe.d/morse.conf
+echo "==> Kernel module (DKMS: $DKMS_NAME/$DKMS_VER)"
+src="${MORSE_DRIVER_SRC:-}"
+if [[ -z $src && -f src/morse_driver/spi.c ]]; then
+	src=src/morse_driver
+elif [[ -z $src ]]; then
+	src="$(mktemp -d)/morse_driver"
+	git -c advice.detachedHead=false clone -q --depth 1 --branch "$MORSE_TAG" --recurse-submodules --shallow-submodules \
+		https://github.com/MorseMicro/morse_driver.git "$src"
+fi
+[[ -f $src/spi.c && -f $src/mmrc-submodule/src/core/mmrc.c ]] || die "$src is not a complete morse_driver checkout (submodule missing?)"
+
+# Drop an older DKMS registration and the v1.0.0 prebuilt module.
+for v in $(dkms status -m "$DKMS_NAME" 2>/dev/null | sed -n "s|^$DKMS_NAME/\([^,:]*\).*|\1|p" | sort -u); do
+	dkms remove -m "$DKMS_NAME" -v "$v" --all || true
+done
+rm -f /lib/modules/*/updates/morse.ko
+
+dest="/usr/src/$DKMS_NAME-$DKMS_VER"
+rm -rf "$dest"
+install -d "$dest"
+tar -C "$src" --exclude=.git -cf - . | tar -C "$dest" -xf -
+for p in patches/*.patch; do
+	patch -d "$dest" -p1 --forward --quiet < "$p" || die "patch did not apply: $p"
+done
+sed "s/@PKGVER@/$DKMS_VER/" dkms/dkms.conf > "$dest/dkms.conf"
+
+dkms add -m "$DKMS_NAME" -v "$DKMS_VER"
+dkms build -m "$DKMS_NAME" -v "$DKMS_VER" -k "$KREL" ||
+	die "DKMS build failed; see /var/lib/dkms/$DKMS_NAME/$DKMS_VER/build/make.log"
+dkms install -m "$DKMS_NAME" -v "$DKMS_VER" -k "$KREL" --force
+modinfo -k "$KREL" -F filename morse
+
+install -d /etc/modprobe.d
+sed "s/^options morse .*/& country=$COUNTRY/" etc/modprobe.d/morse.conf > /etc/modprobe.d/morse.conf
 
 echo "==> Firmware"
 install -d /lib/firmware/morse

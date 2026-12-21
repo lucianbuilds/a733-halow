@@ -1,0 +1,18 @@
+Build without -Werror.
+
+The Armbian vendor kernel is built with a newer gcc than Morse Micro tests
+with, and it raises warnings that would otherwise stop the build.
+
+diff --git a/Makefile b/Makefile
+index 5dbd0db..45dec3a 100644
+--- a/Makefile
++++ b/Makefile
+@@ -13,7 +13,7 @@ override MORSE_VERSION = "0-rel_mm6108_2_3_0_2026_Nov_08"
+ USING_CLANG := $(shell $(CC) -v 2>&1 | grep -c "clang version")
+ 
+ ccflags-$(CONFIG_MORSE_USER_ACCESS) += "-DCONFIG_MORSE_USER_ACCESS"
+-ccflags-y += $(DEBFLAGS) -Wall -Werror
++ccflags-y += $(DEBFLAGS) -Wall
+ ccflags-y += -Wno-address-of-packed-member
+ ifeq ($(USING_CLANG), 0)
+ ccflags-y += -Wno-stringop-truncation -Wmaybe-uninitialized -Wno-missing-attributes
