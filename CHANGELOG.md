@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Added:** `install.sh` asks which hardware is fitted. **Heltec HAT** (default) installs the prebuilt overlay with the HAT's SPI3 pins. **Custom pinout** asks for the SPI controller and each pin (SCLK, MOSI, MISO, CS0, RESET, WAKE, BUSY, IRQ), the SPI clock, the external crystal setting and an optional BCF file, then generates and compiles the overlay on the board. Answers are saved to `/etc/halow-pinout.conf` and offered as defaults next time. `HALOW_PINOUT` and the `HALOW_PIN_*` variables answer without prompts.
+
 ## v1.0.1 (2026-12-20)
 
 - **Fixed:** `morse.ko` now uses a correct `crc7_be()` fallback (`table[crc ^ byte]`, as in the kernel's `lib/crc7.c`). The v1.0.0 module used the pre-3.16 algorithm (`table[(crc << 1) ^ byte]`) with the current table, which gives wrong CRCs on SPI commands and can read past the end of the table.

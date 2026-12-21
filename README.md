@@ -57,6 +57,11 @@ sudo poweroff
 
 The installer installs `dkms`, a compiler and `linux-headers-vendor-sun60iw2`, then builds `morse.ko`. That takes a few minutes on the board. Outside the US, set your country first, for example `sudo HALOW_COUNTRY=JP ./scripts/install.sh` (see [Regulatory region](#regulatory-region)).
 
+The installer first asks which hardware is fitted:
+
+1. **Heltec HT-HC01P V2 HAT** (default). Uses the prebuilt overlay with the pins in [Wiring](#wiring).
+2. **Custom pinout**, for a bare module or your own carrier board. See [Custom pinout](#custom-pinout).
+
 1. **Fit the antenna before you power on.** Transmitting with nothing on the SMA connector can damage the RF front end.
 2. Seat the HAT on the 40-pin header and boot.
 3. Run `sudo ./scripts/verify.sh`. You should see:
@@ -95,6 +100,34 @@ sudo dkms autoinstall      # rebuild by hand if it does not
 | RESET | 29 | PD0 | `reset-gpios = <&pio 3 0 0>` |
 
 Allwinner bank numbers: PA=0, PB=1, PC=2, PD=3, PE=4.
+
+## Custom pinout
+
+Pick option 2 in the installer and it asks for each signal in turn. Type A733 pin names such as `PC1` or `PD23` (banks PA to PK), not header pin numbers. Press Enter to keep the value in brackets, which is the HAT pin the first time and your last answer after that.
+
+| Question | Example | Goes into |
+|---|---|---|
+| SPI controller number | `3` | `spiN`, `spiN_pin_default`, `spiN_pin_sleep` |
+| SCLK, MOSI, MISO, CS0 | `PE1`, `PE2`, `PE3`, `PE12` | `pins` of the SPI pin groups (only CS0 is used) |
+| RESET | `PD0` | `reset-gpios` |
+| WAKE, BUSY | `PB3`, `PE4` | `power-gpios` |
+| IRQ | `PD23` | `spi-irq-gpios` |
+| SPI clock in MHz | `20` | `spi-max-frequency` |
+| External crystal (y/n) | `y` | `enable_ext_xtal_init` in `/etc/modprobe.d/morse.conf` |
+| BCF file | empty | `/lib/firmware/morse/bcf_default.bin` (empty keeps the HC01P-V2 one) |
+
+The SPI pins must be ones the chosen controller can mux to on the A733, and the installer checks that the running device tree has the `spiN` labels. It installs `device-tree-compiler`, writes the overlay source to `/boot/overlay-user/sun60i-a733-morse-spi.dts`, compiles it to the `.dtbo` next to it and saves your answers in `/etc/halow-pinout.conf`. Run the installer again to change them. Choosing the HAT later puts the prebuilt overlay back.
+
+To answer without prompts, set the values up front. Anything left unset keeps its default:
+
+```bash
+sudo HALOW_PINOUT=custom HALOW_SPI_BUS=3 \
+  HALOW_PIN_SCLK=PE1 HALOW_PIN_MOSI=PE2 HALOW_PIN_MISO=PE3 HALOW_PIN_CS=PE12 \
+  HALOW_PIN_RESET=PD0 HALOW_PIN_WAKE=PB3 HALOW_PIN_BUSY=PE4 HALOW_PIN_IRQ=PD23 \
+  HALOW_SPI_MHZ=20 HALOW_EXT_XTAL=y ./scripts/install.sh
+```
+
+`HALOW_PINOUT=hat` skips the question and uses the HAT.
 
 ## What had to change for the A733
 

@@ -13,9 +13,9 @@ for v in $(dkms status -m morse 2>/dev/null | sed -n 's|^morse/\([^,:]*\).*|\1|p
 done
 rm -f /lib/modules/*/updates/morse.ko; depmod -a
 rm -f /etc/modprobe.d/morse.conf /etc/NetworkManager/conf.d/99-unmanaged-halow.conf
-rm -f /lib/firmware/morse/{mm6108.bin,bcf_HC01P-V2.bin,bcf_default.bin,LICENSE.morse-firmware}
+rm -f /lib/firmware/morse/{mm6108.bin,bcf_HC01P-V2.bin,bcf_custom.bin,bcf_default.bin,LICENSE.morse-firmware}
 rmdir /lib/firmware/morse 2>/dev/null || true
-rm -f "/boot/overlay-user/$OVERLAY.dtbo"
+rm -f "/boot/overlay-user/$OVERLAY.dtbo" "/boot/overlay-user/$OVERLAY.dts" /etc/halow-pinout.conf
 sed -i "s/ *\b$OVERLAY\b//; /^user_overlays= *$/d" /boot/armbianEnv.txt
 rm -f /usr/local/bin/{morse_cli,morsectrl,hostapd_s1g,hostapd_cli_s1g,wpa_supplicant_s1g,wpa_cli_s1g}
 echo "Removed. Reboot to drop the overlay."
