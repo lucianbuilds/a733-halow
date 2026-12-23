@@ -3,7 +3,7 @@
 # Settings come from /etc/default/halow.
 set -euo pipefail
 
-HALOW_MODE=ap HALOW_IF=wlan1 AP_ADDR=10.42.0.1/24 STA_ADDR=dhcp STA_GATEWAY='' WAIT_SECS=30
+HALOW_MODE=ap HALOW_IF=halow0 AP_ADDR=10.42.0.1/24 STA_ADDR=dhcp STA_GATEWAY='' WAIT_SECS=30
 [[ -r /etc/default/halow ]] && . /etc/default/halow
 
 log() { echo "halow: $*"; }

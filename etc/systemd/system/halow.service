@@ -9,7 +9,7 @@ Before=network.target
 Type=simple
 EnvironmentFile=-/etc/default/halow
 ExecStart=/usr/local/sbin/halow-up
-ExecStopPost=-/bin/sh -c 'ip addr flush dev "${HALOW_IF:-wlan1}"'
+ExecStopPost=-/bin/sh -c 'ip addr flush dev "${HALOW_IF:-halow0}"'
 Restart=on-failure
 RestartSec=5
 

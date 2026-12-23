@@ -305,6 +305,10 @@ echo "==> Userspace tools"
 install -m 0755 bin/* /usr/local/bin/
 ln -sf morse_cli /usr/local/bin/morsectrl
 
+echo "==> Interface name (halow0)"
+install -D -m 0644 etc/systemd/network/10-halow.link /etc/systemd/network/10-halow.link
+udevadm control --reload 2>/dev/null || true
+
 echo "==> NetworkManager and example configs"
 install -D -m 0644 etc/NetworkManager/conf.d/99-unmanaged-halow.conf /etc/NetworkManager/conf.d/99-unmanaged-halow.conf
 systemctl reload NetworkManager 2>/dev/null || true
@@ -313,6 +317,9 @@ for f in configs/*.conf; do
 done
 
 echo "==> Startup service (optional)"
+# Before v1.0.2 these files named the interface wlan1. Any other name is left alone.
+sed -i 's/^interface=wlan[0-9]*[[:space:]]*$/interface=halow0/' /etc/hostapd_s1g.conf
+[[ ! -e /etc/default/halow ]] || sed -i 's/^HALOW_IF=wlan[0-9]*[[:space:]]*$/HALOW_IF=halow0/' /etc/default/halow
 install -m 0755 sbin/halow-up /usr/local/sbin/halow-up
 install -m 0644 etc/systemd/system/halow.service /etc/systemd/system/halow.service
 [[ -e /etc/default/halow ]] || install -m 0644 etc/default/halow /etc/default/halow

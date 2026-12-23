@@ -12,6 +12,7 @@ for v in $(dkms status -m morse 2>/dev/null | sed -n 's|^morse/\([^,:]*\).*|\1|p
 	rm -rf "/usr/src/morse-$v"
 done
 rm -f /lib/modules/*/updates/morse.ko; depmod -a
+rm -f /etc/systemd/network/10-halow.link; udevadm control --reload 2>/dev/null || true
 rm -f /etc/modprobe.d/morse.conf /etc/NetworkManager/conf.d/99-unmanaged-halow.conf
 rm -f /lib/firmware/morse/{mm6108.bin,bcf_HC01P-V2.bin,bcf_custom.bin,bcf_default.bin,LICENSE.morse-firmware}
 rmdir /lib/firmware/morse 2>/dev/null || true

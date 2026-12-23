@@ -1,0 +1,8 @@
+# Always call the MM6108 HaLow interface halow0. Without this it takes whichever
+# wlanN is free at boot and can swap names with the onboard Wi-Fi.
+[Match]
+Driver=morse_spi
+OriginalName=wlan*
+
+[Link]
+Name=halow0

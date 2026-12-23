@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## v1.0.2 (2026-12-23)
 
+- **Fixed:** the HaLow interface is now always called `halow0`. It used to take whichever `wlanN` was free at boot, so it could swap names with the onboard Wi-Fi, and `halow.service` then failed on the wrong radio. A new `/etc/systemd/network/10-halow.link` matches the driver and sets the name. When you upgrade, the installer changes `wlanN` to `halow0` in `/etc/hostapd_s1g.conf` and `/etc/default/halow`. Update any scripts of your own that use `wlan1`.
+- **Fixed:** NetworkManager is now told to ignore `halow0` instead of `wlan1`, which could be the onboard Wi-Fi.
+- **Fixed:** `verify.sh` passed when `wlan1` was the onboard Wi-Fi. It now checks the driver behind the interface, that the firmware answers, and that `halow.service` is running if it is enabled.
 - **Added:** `install.sh` asks which hardware is fitted. **Heltec HAT** (default) installs the prebuilt overlay with the HAT's SPI3 pins. **Custom pinout** asks for the SPI controller and each pin (SCLK, MOSI, MISO, CS0, RESET, WAKE, BUSY, IRQ), the SPI clock, the external crystal setting and an optional BCF file, then generates and compiles the overlay on the board. Answers are saved to `/etc/halow-pinout.conf` and offered as defaults next time. `HALOW_PINOUT` and the `HALOW_PIN_*` variables answer without prompts.
 
 ## v1.0.1 (2026-12-20)

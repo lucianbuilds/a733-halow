@@ -5,8 +5,8 @@
 # sta = join an existing HaLow network (wpa_supplicant_s1g, uses /etc/wpa_supplicant_s1g.conf)
 HALOW_MODE=ap
 
-# HaLow network interface
-HALOW_IF=wlan1
+# HaLow network interface (named by /etc/systemd/network/10-halow.link)
+HALOW_IF=halow0
 
 # AP mode: static address for the HaLow interface
 AP_ADDR=10.42.0.1/24
