@@ -2,7 +2,7 @@
 
 This gets the **Heltec HT-HC01P V2** Raspberry Pi HAT (Morse Micro MM6108, 802.11ah over SPI) running on an **Orange Pi 4 Pro** with Armbian. The driver is built on the board with DKMS, so it follows kernel updates. Firmware, the device tree overlay and the S1G tools come prebuilt.
 
-Support for other kernels and boards with the MM6108 chip are in development
+Support for other kernels and boards with the MM6108 chip is in development
 
 | | |
 |---|---|
