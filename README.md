@@ -1,6 +1,8 @@
-# Wi-Fi HaLow (MM6108) for the Orange Pi 4 Pro (Allwinner A733)
+# Wi-Fi HaLow (MM6108) for the Allwinner A733 Chip (Orange Pi 4 Pro)
 
 This gets the **Heltec HT-HC01P V2** Raspberry Pi HAT (Morse Micro MM6108, 802.11ah over SPI) running on an **Orange Pi 4 Pro** with Armbian. The driver is built on the board with DKMS, so it follows kernel updates. Firmware, the device tree overlay and the S1G tools come prebuilt.
+
+Support for other kernels and boards with the MM6108 chip is in development
 
 | | |
 |---|---|
@@ -34,7 +36,8 @@ firmware/bcf_HC01P-V2.bin               Board config file (Morse Micro bcf_mf086
 firmware/LICENSE.morse-firmware         Morse Micro binary licence covering the two files above
 bin/                                    morse_cli, hostapd_s1g, hostapd_cli_s1g, wpa_supplicant_s1g, wpa_cli_s1g
 etc/modprobe.d/morse.conf               enable_ext_xtal_init=1 (the installer adds country=)
-etc/NetworkManager/conf.d/              Keeps NetworkManager off wlan1
+etc/systemd/network/10-halow.link       Names the HaLow interface halow0
+etc/NetworkManager/conf.d/              Keeps NetworkManager off halow0
 configs/                                Example AP and station configs
 etc/systemd/system/halow.service        Optional service that starts HaLow at boot
 etc/default/halow                       Settings for that service
@@ -48,8 +51,8 @@ SHA256SUMS                              Checksums of every binary
 Use the release tarball, or clone the repo (the installer then fetches `morse_driver` from GitHub).
 
 ```bash
-tar xzf a733-halow-v1.0.1.tar.gz
-cd a733-halow-v1.0.1
+tar xzf a733-halow-v1.0.2.tar.gz
+cd a733-halow-v1.0.2
 sha256sum -c SHA256SUMS
 sudo ./scripts/install.sh
 sudo poweroff
@@ -73,9 +76,12 @@ FW Version: rel_mm6108_2_3_0_2026_Nov_08
 
 To remove everything, run `sudo ./scripts/uninstall.sh`.
 
-### Upgrading from v1.0.0
+### Upgrading
 
-Run the v1.0.1 `install.sh`. It removes the old prebuilt `/lib/modules/*/updates/morse.ko` and replaces it with the DKMS build. The v1.0.0 module had a broken `crc7_be()`, so upgrading is recommended. Your `/etc/*_s1g.conf` and `/etc/default/halow` are kept.
+Run the new `install.sh`, then reboot.
+
+- **From v1.0.1 or older:** the HaLow interface is now always `halow0`. It used to take whichever `wlanN` was free at boot, so it could swap names with the onboard Wi-Fi. The installer changes `wlanN` to `halow0` in `/etc/hostapd_s1g.conf` and `/etc/default/halow` and keeps your other settings. Update any scripts of your own that use `wlan1`.
+- **From v1.0.0:** the installer also removes the old prebuilt `/lib/modules/*/updates/morse.ko`, which had a broken `crc7_be()`, and replaces it with the DKMS build.
 
 ### Kernel updates
 
@@ -143,7 +149,7 @@ sudo HALOW_PINOUT=custom HALOW_SPI_BUS=3 \
 
 The installer asks whether HaLow should start at boot, and in which mode:
 
-- **Access point**: runs `hostapd_s1g` with `/etc/hostapd_s1g.conf` and gives `wlan1` the address `10.42.0.1/24`.
+- **Access point**: runs `hostapd_s1g` with `/etc/hostapd_s1g.conf` and gives `halow0` the address `10.42.0.1/24`.
 - **Station**: runs `wpa_supplicant_s1g` with `/etc/wpa_supplicant_s1g.conf` and gets an address by DHCP. You can set a static one instead.
 
 To skip the question, for example in a script, set the answer up front: `sudo HALOW_AUTOSTART=ap ./scripts/install.sh` (accepts `ap`, `sta` or `none`).
@@ -152,7 +158,7 @@ Settings are in `/etc/default/halow`:
 
 ```bash
 HALOW_MODE=ap            # ap or sta
-HALOW_IF=wlan1
+HALOW_IF=halow0
 AP_ADDR=10.42.0.1/24     # AP mode
 STA_ADDR=dhcp            # STA mode: dhcp or e.g. 10.42.0.2/24
 STA_GATEWAY=             # STA mode, static address only
@@ -167,7 +173,7 @@ systemctl status halow               # check
 journalctl -u halow -b               # logs
 ```
 
-The service loads the driver, waits up to 30 seconds for `wlan1` to appear, and restarts itself if it fails. In AP mode it does not hand out addresses. If clients need DHCP, run `dnsmasq` on `wlan1` too.
+The service loads the driver, waits up to 30 seconds for `halow0` to appear, and restarts itself if it fails. In AP mode it does not hand out addresses. If clients need DHCP, run `dnsmasq` on `halow0` too.
 
 ## Running an AP or station by hand
 
@@ -175,12 +181,12 @@ Edit `ssid` and `sae_password` in `/etc/hostapd_s1g.conf` or `/etc/wpa_supplican
 
 ```bash
 # Access point: US channel 40, 4 MHz, 922 MHz, WPA3-SAE
-sudo ip addr add 10.42.0.1/24 dev wlan1
+sudo ip addr add 10.42.0.1/24 dev halow0
 sudo hostapd_s1g /etc/hostapd_s1g.conf
 
 # Station
-sudo wpa_supplicant_s1g -D nl80211 -i wlan1 -c /etc/wpa_supplicant_s1g.conf -B
-sudo dhclient wlan1
+sudo wpa_supplicant_s1g -D nl80211 -i halow0 -c /etc/wpa_supplicant_s1g.conf -B
+sudo dhclient halow0
 ```
 
 Without a second HaLow radio, see the end of [Troubleshooting](#troubleshooting) for ways to confirm transmission.
@@ -203,7 +209,7 @@ The example configs use US channel 40 (4 MHz wide, centred on 922 MHz, `op_class
 - **Prebuilt userspace tools** (`bin/`) are built for Debian Trixie arm64. On other releases, build them from Morse Micro's `morse_cli` and `hostap` repos.
 - **Not tested with a second HaLow radio yet**, so association, throughput and range have not been measured. Transmission was confirmed on 920–924 MHz.
 - **US BCF only** in the bundle (see above).
-- In AP mode the service does not run a DHCP server. Run `dnsmasq` on `wlan1` if clients need addresses.
+- In AP mode the service does not run a DHCP server. Run `dnsmasq` on `halow0` if clients need addresses.
 
 ## Troubleshooting
 
@@ -216,12 +222,13 @@ The example configs use US channel 40 (4 MHz wide, centred on 922 MHz, `op_class
 | `dmesg` shows CMD63 failing with `-70` | `enable_ext_xtal_init=1` is missing from `/etc/modprobe.d/morse.conf`. |
 | The driver can't reset the chip, or PD0 is stuck as an input | Something added `pinctrl-0` to `mm6108@0`. Use the overlay from this repo unchanged. |
 | The driver fails to claim PE4 (BUSY) | PE4 is still `SPI3_CS1`. Make sure no other overlay re-enables `spi3` with two chip selects. |
-| `wlan1` doesn't appear | `dmesg | grep -i morse`. Look for firmware or BCF load errors, and check `/lib/firmware/morse/` holds `mm6108.bin` and `bcf_default.bin`. |
-| NetworkManager takes over `wlan1` | Check `/etc/NetworkManager/conf.d/99-unmanaged-halow.conf`, then `sudo systemctl reload NetworkManager`. |
+| `halow0` doesn't appear | `dmesg | grep -i morse`. Look for firmware or BCF load errors, and check `/lib/firmware/morse/` holds `mm6108.bin` and `bcf_default.bin`. |
+| The HaLow radio is still called `wlan0` or `wlan1` | Check `/etc/systemd/network/10-halow.link` exists, then reboot. |
+| NetworkManager takes over `halow0` | Check `/etc/NetworkManager/conf.d/99-unmanaged-halow.conf`, then `sudo systemctl reload NetworkManager`. |
 | `hostapd_s1g` rejects the channel | The channel isn't allowed for the country set in the config, or the driver's `country=` differs from it. |
 | `halow.service` keeps restarting | `journalctl -u halow -b`. |
 
-To check transmission without a second radio, watch `sudo morse_cli stats`, or tune an RTL-SDR to about 921.2 MHz (2.4 MS/s, gain 28–33 dB) while you send broadcast UDP:
+To check transmission without a second radio, watch `sudo morse_cli -i halow0 stats`, or tune an RTL-SDR to about 921.2 MHz (2.4 MS/s, gain 28–33 dB) while you send broadcast UDP:
 
 ```bash
 python3 -c 'import socket,time
@@ -240,7 +247,7 @@ make KERNEL_SRC=/lib/modules/$(uname -r)/build CONFIG_WLAN_VENDOR_MORSE=m \
   CONFIG_MORSE_VENDOR_COMMAND=y CONFIG_MORSE_USER_ACCESS=y CONFIG_MORSE_COUNTRY=US
 ```
 
-Build `morse_cli` with `make CONFIG_MORSE_TRANS_NL80211=1 DEFAULT_INTERFACE_NAME=wlan1` (no extra quotes; the Makefile adds them), and `hostapd_s1g` and `wpa_supplicant_s1g` from Morse Micro's `hostap` with `cp defconfig .config && make`.
+Build `morse_cli` with `make CONFIG_MORSE_TRANS_NL80211=1 DEFAULT_INTERFACE_NAME=wlan1` (no extra quotes; the Makefile adds them; the bundled one is built this way, so pass `-i halow0`), and `hostapd_s1g` and `wpa_supplicant_s1g` from Morse Micro's `hostap` with `cp defconfig .config && make`.
 
 To make a release tarball, run `./scripts/make-release.sh`. It bundles `morse_driver` into `src/` and writes `dist/a733-halow-v<VERSION>.tar.gz`.
 
