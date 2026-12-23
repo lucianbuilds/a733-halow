@@ -1,6 +1,8 @@
-# Wi-Fi HaLow (MM6108) for the Orange Pi 4 Pro (Allwinner A733)
+# Wi-Fi HaLow (MM6108) for the Allwinner A733 Chip (Orange Pi 4 Pro)
 
 This gets the **Heltec HT-HC01P V2** Raspberry Pi HAT (Morse Micro MM6108, 802.11ah over SPI) running on an **Orange Pi 4 Pro** with Armbian. The driver is built on the board with DKMS, so it follows kernel updates. Firmware, the device tree overlay and the S1G tools come prebuilt.
+
+Support for other kernels and boards with the MM6108 chip are in development
 
 | | |
 |---|---|
