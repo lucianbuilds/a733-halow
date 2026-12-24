@@ -1,2 +1,2 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Always LF, also in a Windows checkout: the scripts run on the board.
+* text=auto eol=lf

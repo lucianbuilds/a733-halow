@@ -11,6 +11,10 @@ HALOW_IF=halow0
 # AP mode: static address for the HaLow interface
 AP_ADDR=10.42.0.1/24
 
+# AP mode: DHCP address range for clients (needs dnsmasq-base). Empty turns DHCP
+# off. Example: 10.42.0.50,10.42.0.150
+AP_DHCP_RANGE=
+
 # STA mode: "dhcp" or a static address such as 10.42.0.2/24
 STA_ADDR=dhcp
 

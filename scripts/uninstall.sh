@@ -8,6 +8,7 @@ OVERLAY=sun60i-a733-morse-spi
 systemctl disable --now halow.service 2>/dev/null || true
 rm -f /etc/systemd/system/halow.service /usr/local/sbin/halow-up /etc/default/halow
 systemctl daemon-reload
+rm -rf /var/lib/halow
 modprobe -r morse 2>/dev/null || true
 for v in $(dkms status -m morse 2>/dev/null | sed -n 's|^morse/\([^,:]*\).*|\1|p' | sort -u); do
 	dkms remove -m morse -v "$v" --all || true
