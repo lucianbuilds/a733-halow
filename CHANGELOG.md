@@ -5,6 +5,7 @@
 - **Fixed:** a station using the example config could not join an access point using the example config. The station requires management frame protection, as WPA3 does, and the access point did not offer it. `ieee80211w=2` is now in the example, and the installer adds it to an existing `/etc/hostapd_s1g.conf` that uses SAE only.
 - **Fixed:** `hostapd_cli_s1g` could not connect because the access point config had no `ctrl_interface`. The installer adds it to existing configs too.
 - **Fixed:** station mode with `STA_ADDR=dhcp` never got an address, because neither tested image has a DHCP client that `halow.service` can run. The installer now installs `dhcpcd-base` when you choose station mode.
+- **Fixed:** stopping `halow.service` in station mode left it marked as failed.
 - **Fixed:** running the installer again reset the country to US and `bcf_default.bin` to the bundled US file. Both are now kept.
 - **Fixed:** the installer stopped without internet even when every package was already installed. It now only downloads what is missing.
 - **Changed:** a new access point gets a random password instead of the public example one. Existing passwords are not changed, but `verify.sh` warns about the example one.

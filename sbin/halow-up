@@ -45,7 +45,8 @@ sta)
 	log "joining HaLow network on $HALOW_IF"
 	/usr/local/bin/wpa_supplicant_s1g -D nl80211 -i "$HALOW_IF" -c /etc/wpa_supplicant_s1g.conf &
 	wpa_pid=$!
-	trap 'kill "$wpa_pid" 2>/dev/null' EXIT TERM INT
+	trap 'kill "$wpa_pid" 2>/dev/null || true' EXIT
+	trap 'exit 0' TERM INT # systemctl stop is not a failure
 	if [[ "$STA_ADDR" == dhcp ]]; then
 		if command -v dhcpcd >/dev/null; then
 			dhcpcd -b -q "$HALOW_IF"
