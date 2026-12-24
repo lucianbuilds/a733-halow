@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Added:** support for Orange Pi's own Linux 6.18 image. `install.sh` uses the kernel headers the image ships in `/opt`, rebuilds the two header tools that are compiled for a PC, and adds a `halow` boot entry with its own device tree because the image can't load overlays. The original boot entry is unchanged.
+- **Fixed:** `verify.sh` reported "no firmware version" when the HaLow interface was down, for example when HaLow does not start at boot. It now brings the interface up for the check.
+
 ## v1.0.2 (2026-12-23)
 
 - **Fixed:** the HaLow interface is now always called `halow0`. It used to take whichever `wlanN` was free at boot, so it could swap names with the onboard Wi-Fi, and `halow.service` then failed on the wrong radio. A new `/etc/systemd/network/10-halow.link` matches the driver and sets the name. When you upgrade, the installer changes `wlanN` to `halow0` in `/etc/hostapd_s1g.conf` and `/etc/default/halow`. Update any scripts of your own that use `wlan1`.
