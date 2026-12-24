@@ -60,8 +60,8 @@ SHA256SUMS                              Checksums of every binary
 Use the release tarball, or clone the repo (the installer then fetches `morse_driver` from GitHub).
 
 ```bash
-tar xzf a733-halow-v1.0.2.tar.gz
-cd a733-halow-v1.0.2
+tar xzf a733-halow-v1.0.3.tar.gz
+cd a733-halow-v1.0.3
 sha256sum -c SHA256SUMS
 sudo ./scripts/install.sh
 sudo poweroff
