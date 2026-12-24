@@ -1,16 +1,25 @@
 # Wi-Fi HaLow (MM6108) for the Allwinner A733 Chip (Orange Pi 4 Pro)
 
-This gets the **Heltec HT-HC01P V2** Raspberry Pi HAT (Morse Micro MM6108, 802.11ah over SPI) running on an **Orange Pi 4 Pro** with Armbian. The driver is built on the board with DKMS, so it follows kernel updates. Firmware, the device tree overlay and the S1G tools come prebuilt.
+This gets the **Heltec HT-HC01P V2** Raspberry Pi HAT (Morse Micro MM6108, 802.11ah over SPI) running on an **Orange Pi 4 Pro** with Armbian or Orange Pi's own image. The driver is built on the board with DKMS, so it follows kernel updates. Firmware, the device tree overlay and the S1G tools come prebuilt.
 
 Support for other kernels and boards with the MM6108 chip is in development
 
 | | |
 |---|---|
 | Board | Orange Pi 4 Pro, Allwinner A733 (`sun60iw2`) |
-| OS | Armbian, Debian Trixie, kernel `6.6.98-vendor-sun60iw2` (tested) |
+| OS | Armbian or Orange Pi's own image, both Debian Trixie (see [Tested images](#tested-images)) |
 | Radio | Heltec HT-HC01P V2.0 HAT (MM6108, SPI) |
 | Driver | Morse Micro `morse_driver` tag `mm6108-2.3.0` (`rel_mm6108_2_3_0_2026_Nov_08`), built with DKMS |
 | Firmware | Morse Micro `mm6108.bin` from release mm6108-2.3.0 |
+
+## Tested images
+
+| Image | Kernel | Result |
+|---|---|---|
+| Armbian community 26.11.0-trunk.137, Debian Trixie | `6.6.98-vendor-sun60iw2` | Works |
+| Orange Pi 4 Pro desktop, Debian Trixie | `6.18.67-sun60iw2-sun60iw2` | Works, see [Orange Pi's own image](#orange-pis-own-image) |
+
+On both images, with the Heltec HAT: install, uninstall and reinstall, the DKMS build, `verify.sh`, and the access point starting by itself after a reboot. The custom pinout option was tested with the HAT's own pins only.
 
 ## How the pieces fit together
 
@@ -42,7 +51,7 @@ configs/                                Example AP and station configs
 etc/systemd/system/halow.service        Optional service that starts HaLow at boot
 etc/default/halow                       Settings for that service
 sbin/halow-up                           Script the service runs
-scripts/                                install.sh, verify.sh, uninstall.sh, make-release.sh
+scripts/                                install.sh, verify.sh, uninstall.sh, make-release.sh, extlinux.sh (boot entry helpers)
 SHA256SUMS                              Checksums of every binary
 ```
 
@@ -91,6 +100,16 @@ DKMS rebuilds `morse.ko` when a new kernel and its headers are installed. Armbia
 dkms status morse          # should say "installed" for the running kernel
 sudo dkms autoinstall      # rebuild by hand if it does not
 ```
+
+### Orange Pi's own image
+
+On Orange Pi's Linux 6.18 image the installer does three things differently:
+
+- **Kernel headers** come from the package the image ships in `/opt`. Two helper programs in it are built for a PC, so the installer rebuilds them on the board.
+- **Boot entry.** This image boots through `/boot/extlinux/extlinux.conf` and can't load overlays. The installer merges the overlay into a copy of the board's device tree, `/boot/board-halow.dtb`, and adds a boot entry called `halow` that uses it. That entry becomes the default. The original entry is unchanged and can be picked in the boot menu.
+- **Kernel updates.** After a kernel update, run the installer again, because the header tools and the boot entry belong to one kernel.
+
+`uninstall.sh` removes the entry and makes the original one the default again.
 
 ## Wiring
 
@@ -205,7 +224,7 @@ The example configs use US channel 40 (4 MHz wide, centred on 922 MHz, `op_class
 
 ## Known limitations
 
-- **Tested on one kernel only**: `6.6.98-vendor-sun60iw2`. DKMS will try other kernels, but nothing else has been tested, and the Orange Pi 6.18 image has not been tried.
+- **Tested on two images only**, listed under [Tested images](#tested-images). DKMS will try other kernels, but nothing else has been tested.
 - **Prebuilt userspace tools** (`bin/`) are built for Debian Trixie arm64. On other releases, build them from Morse Micro's `morse_cli` and `hostap` repos.
 - **Not tested with a second HaLow radio yet**, so association, throughput and range have not been measured. Transmission was confirmed on 920–924 MHz.
 - **US BCF only** in the bundle (see above).

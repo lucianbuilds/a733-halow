@@ -6,7 +6,11 @@ fail=0
 ok()  { printf '  [ok]   %s\n' "$*"; }
 bad() { printf '  [FAIL] %s\n' "$*"; fail=1; }
 
-grep -q sun60i-a733-morse-spi /boot/armbianEnv.txt 2>/dev/null && ok "overlay listed in armbianEnv.txt" || bad "overlay missing from /boot/armbianEnv.txt"
+if [[ -f /boot/armbianEnv.txt ]]; then
+	grep -q sun60i-a733-morse-spi /boot/armbianEnv.txt && ok "overlay listed in armbianEnv.txt" || bad "overlay missing from /boot/armbianEnv.txt"
+else
+	grep -Eq '^default halow$' /boot/extlinux/extlinux.conf 2>/dev/null && ok "HaLow boot entry is the default" || bad "HaLow boot entry is not the default in /boot/extlinux/extlinux.conf"
+fi
 if find /proc/device-tree/ -maxdepth 4 -name 'mm6108@0' 2>/dev/null | grep -q .; then
 	ok "mm6108@0 is in the live device tree"
 else
@@ -35,7 +39,13 @@ if systemctl is-enabled --quiet halow 2>/dev/null; then
 	systemctl is-active --quiet halow && ok "halow.service running" || bad "halow.service enabled but not running (journalctl -u halow -b)"
 fi
 if command -v morse_cli >/dev/null; then
+	# The firmware only answers while the interface is up.
+	down=
+	if [[ -e /sys/class/net/$HALOW_IF && ! $(ip link show "$HALOW_IF") =~ [\<,]UP[,\>] ]]; then
+		ip link set "$HALOW_IF" up && down=1 && sleep 1
+	fi
 	ver="$(morse_cli -i "$HALOW_IF" version 2>&1)"
+	[[ -z $down ]] || ip link set "$HALOW_IF" down
 	grep -q '^FW Version:' <<< "$ver" && ok "firmware answers" || bad "no firmware version from $HALOW_IF"
 	sed 's/^/         /' <<< "$ver"
 else
