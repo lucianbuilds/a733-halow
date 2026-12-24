@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.0.3 (2026-12-24)
 
 - **Added:** support for Orange Pi's own Linux 6.18 image. `install.sh` uses the kernel headers the image ships in `/opt`, rebuilds the two header tools that are compiled for a PC, and adds a `halow` boot entry with its own device tree because the image can't load overlays. The original boot entry is unchanged.
 - **Fixed:** `verify.sh` reported "no firmware version" when the HaLow interface was down, for example when HaLow does not start at boot. It now brings the interface up for the check.
