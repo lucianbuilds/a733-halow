@@ -1,16 +1,25 @@
 # Wi-Fi HaLow (MM6108) for the Allwinner A733 Chip (Orange Pi 4 Pro)
 
-This gets the **Heltec HT-HC01P V2** Raspberry Pi HAT (Morse Micro MM6108, 802.11ah over SPI) running on an **Orange Pi 4 Pro** with Armbian. The driver is built on the board with DKMS, so it follows kernel updates. Firmware, the device tree overlay and the S1G tools come prebuilt.
+This gets the **Heltec HT-HC01P V2** Raspberry Pi HAT (Morse Micro MM6108, 802.11ah over SPI) running on an **Orange Pi 4 Pro** with Armbian or Orange Pi's own image. The driver is built on the board with DKMS, so it follows kernel updates. Firmware, the device tree overlay and the S1G tools come prebuilt.
 
 Support for other kernels and boards with the MM6108 chip is in development
 
 | | |
 |---|---|
 | Board | Orange Pi 4 Pro, Allwinner A733 (`sun60iw2`) |
-| OS | Armbian, Debian Trixie, kernel `6.6.98-vendor-sun60iw2` (tested)<br>Orange Pi's own image, Debian Trixie, kernel `6.18.67-sun60iw2-sun60iw2` (tested, see [Orange Pi's own image](#orange-pis-own-image)) |
+| OS | Armbian or Orange Pi's own image, both Debian Trixie (see [Tested images](#tested-images)) |
 | Radio | Heltec HT-HC01P V2.0 HAT (MM6108, SPI) |
 | Driver | Morse Micro `morse_driver` tag `mm6108-2.3.0` (`rel_mm6108_2_3_0_2026_Nov_08`), built with DKMS |
 | Firmware | Morse Micro `mm6108.bin` from release mm6108-2.3.0 |
+
+## Tested images
+
+| Image | Kernel | Result |
+|---|---|---|
+| Armbian community 26.11.0-trunk.137, Debian Trixie | `6.6.98-vendor-sun60iw2` | Works |
+| Orange Pi 4 Pro desktop, Debian Trixie | `6.18.67-sun60iw2-sun60iw2` | Works, see [Orange Pi's own image](#orange-pis-own-image) |
+
+On both images, with the Heltec HAT: install, uninstall and reinstall, the DKMS build, `verify.sh`, and the access point starting by itself after a reboot. The custom pinout option was tested with the HAT's own pins only.
 
 ## How the pieces fit together
 
@@ -215,7 +224,7 @@ The example configs use US channel 40 (4 MHz wide, centred on 922 MHz, `op_class
 
 ## Known limitations
 
-- **Tested on two kernels only**: `6.6.98-vendor-sun60iw2` (Armbian) and `6.18.67-sun60iw2-sun60iw2` (Orange Pi's image). DKMS will try other kernels, but nothing else has been tested.
+- **Tested on two images only**, listed under [Tested images](#tested-images). DKMS will try other kernels, but nothing else has been tested.
 - **Prebuilt userspace tools** (`bin/`) are built for Debian Trixie arm64. On other releases, build them from Morse Micro's `morse_cli` and `hostap` repos.
 - **Not tested with a second HaLow radio yet**, so association, throughput and range have not been measured. Transmission was confirmed on 920–924 MHz.
 - **US BCF only** in the bundle (see above).
