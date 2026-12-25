@@ -1,0 +1,34 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint shell scripts
+        run: shellcheck -x -S warning scripts/*.sh sbin/halow-up
+
+      - name: Checksums of the binaries
+        run: sha256sum -c SHA256SUMS
+
+      - name: Prebuilt overlay matches its source
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends device-tree-compiler
+          dtc -q -@ -I dts -O dtb -o /tmp/built.dtbo dts/sun60i-a733-morse-spi.dts
+          diff <(dtc -q -s -I dtb -O dts /tmp/built.dtbo) <(dtc -q -s -I dtb -O dts overlay/sun60i-a733-morse-spi.dtbo)
+
+      - name: Patches apply to the pinned driver
+        run: |
+          tag="$(sed -n 's/^MORSE_TAG="\(.*\)"/\1/p' scripts/install.sh)"
+          git clone -q --depth 1 --branch "$tag" https://github.com/MorseMicro/morse_driver.git /tmp/morse_driver
+          for p in patches/*.patch; do patch -d /tmp/morse_driver -p1 --forward < "$p"; done

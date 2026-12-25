@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Health check for the MM6108 HaLow HAT on the Orange Pi 4 Pro.
+#   sudo ./scripts/verify.sh
+[[ $EUID -eq 0 ]] || { echo "run as root (sudo)" >&2; exit 1; }
 HALOW_IF="${HALOW_IF:-$(sed -n 's/^HALOW_IF=//p' /etc/default/halow 2>/dev/null)}"
 HALOW_IF="${HALOW_IF:-halow0}"
 fail=0
 ok()  { printf '  [ok]   %s\n' "$*"; }
 bad() { printf '  [FAIL] %s\n' "$*"; fail=1; }
+meh() { printf '  [warn] %s\n' "$*"; }
 
 if [[ -f /boot/armbianEnv.txt ]]; then
 	grep -q sun60i-a733-morse-spi /boot/armbianEnv.txt && ok "overlay listed in armbianEnv.txt" || bad "overlay missing from /boot/armbianEnv.txt"
@@ -50,6 +53,40 @@ if command -v morse_cli >/dev/null; then
 	sed 's/^/         /' <<< "$ver"
 else
 	bad "morse_cli not installed"
+fi
+
+# Counters the driver keeps since it was loaded.
+dbg="/sys/kernel/debug/ieee80211/$(cat "/sys/class/net/$HALOW_IF/phy80211/name" 2>/dev/null)/morse"
+if [[ -r $dbg/restarts && -r $dbg/bus_error_count ]]; then
+	n="$(cat "$dbg/restarts")" e="$(cat "$dbg/bus_error_count")"
+	[[ $n == 0 && $e == 0 ]] && ok "no chip restarts or SPI errors" || meh "chip restarts: $n, SPI errors: $e since the driver was loaded"
+fi
+
+# Settings that have to agree with each other.
+ap=/etc/hostapd_s1g.conf sta=/etc/wpa_supplicant_s1g.conf
+mode="$(sed -n 's/^HALOW_MODE=//p' /etc/default/halow 2>/dev/null)"
+drv_cc="$(cat /sys/module/morse/parameters/country 2>/dev/null)"
+if [[ $mode == sta ]]; then
+	conf=$sta cc="$(sed -n 's/^country=\([A-Z]*\).*/\1/p' "$sta" 2>/dev/null | head -n1)"
+else
+	conf=$ap cc="$(sed -n 's/^country_code=\([A-Z]*\).*/\1/p' "$ap" 2>/dev/null | head -n1)"
+fi
+if [[ -n $drv_cc && -n $cc ]]; then
+	[[ $drv_cc == "$cc" ]] && ok "country $cc in the driver and $conf" || bad "country differs: $drv_cc in the driver, $cc in $conf"
+fi
+grep -q 'halowpassword123' "$conf" 2>/dev/null && meh "$conf still has the public example password"
+if [[ $mode != sta ]]; then
+	if grep -Eq '^wpa_key_mgmt=SAE[[:space:]]*$' "$ap" 2>/dev/null && ! grep -Eq '^ieee80211w=[12]' "$ap"; then
+		bad "$ap has no ieee80211w=2, so WPA3 stations will not join"
+	fi
+	if systemctl is-active --quiet halow && grep -q '^ctrl_interface=' "$ap" 2>/dev/null; then
+		st="$(hostapd_cli_s1g -i "$HALOW_IF" status 2>/dev/null)"
+		if grep -q '^state=ENABLED' <<< "$st"; then
+			ok "access point is on the air, stations connected: $(sed -n 's/^num_sta\[0\]=//p' <<< "$st")"
+		else
+			bad "access point is not on the air (journalctl -u halow -b)"
+		fi
+	fi
 fi
 echo; echo "Recent driver log:"; dmesg | grep -iE 'morse|mm6108' | grep -v ' : ' | tail -n 15
 exit $fail

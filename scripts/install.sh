@@ -8,7 +8,9 @@
 #
 # Optional settings:
 #   HALOW_AUTOSTART=ap|sta|none   skip the "start at boot?" question
-#   HALOW_COUNTRY=US              regulatory country written to morse.conf
+#   HALOW_DHCP=y|n                access point: hand out addresses to clients
+#   HALOW_COUNTRY=US              regulatory country (default: the one already
+#                                 set by an earlier install, otherwise US)
 #   HALOW_PINOUT=hat|custom       skip the "which hardware?" question
 #   HALOW_SPI_BUS, HALOW_PIN_SCLK, _MOSI, _MISO, _CS, _RESET, _WAKE, _BUSY,
 #   _IRQ, HALOW_SPI_MHZ, HALOW_EXT_XTAL=y|n, HALOW_BCF=/path.bin
@@ -25,9 +27,29 @@ KREL_TESTED="6.6.98-vendor-sun60iw2 6.18.67-sun60iw2-sun60iw2"
 KREL="$(uname -r)"
 OVERLAY="sun60i-a733-morse-spi"
 ENV_FILE="/boot/armbianEnv.txt"
-COUNTRY="${HALOW_COUNTRY:-US}"
+# An upgrade keeps the country that is already set.
+COUNTRY="${HALOW_COUNTRY:-$(sed -n 's/^options morse .*\bcountry=\([A-Z][A-Z]\).*/\1/p' /etc/modprobe.d/morse.conf 2>/dev/null | head -n1 || true)}"
+COUNTRY="${COUNTRY:-US}"
 
 die() { echo "error: $*" >&2; exit 1; }
+warn() { echo "warning: $*" >&2; }
+
+# Refresh the package lists once, and only when something has to be installed.
+apt_refresh() {
+	[[ -z ${apt_fresh:-} ]] || return 0
+	apt-get update || warn "apt-get update failed, trying with the package lists already on the board"
+	apt_fresh=1
+}
+# Install the packages that are missing, so an upgrade works without internet.
+apt_need() {
+	local p missing=()
+	for p in "$@"; do
+		[[ $(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null) == installed ]] || missing+=("$p")
+	done
+	((${#missing[@]})) || return 0
+	apt_refresh
+	apt-get install -y --no-install-recommends "${missing[@]}"
+}
 [[ $EUID -eq 0 ]] || die "run as root (sudo)"
 [[ "$(uname -m)" == aarch64 ]] || die "run this on the Orange Pi (aarch64)"
 # shellcheck source=scripts/extlinux.sh
@@ -253,10 +275,9 @@ custom)
 esac
 
 echo "==> Build tools and kernel headers"
-apt-get update
-apt-get install -y --no-install-recommends dkms build-essential bc patch git ca-certificates
+apt_need dkms build-essential bc patch git ca-certificates
 if [[ $pinout == custom || $boot == extlinux ]]; then
-	apt-get install -y --no-install-recommends device-tree-compiler
+	apt_need device-tree-compiler
 fi
 if [[ ! -e /lib/modules/$KREL/build/Makefile ]]; then
 	# Orange Pi's images ship the matching headers as a package in /opt.
@@ -268,6 +289,7 @@ if [[ ! -e /lib/modules/$KREL/build/Makefile ]]; then
 	done
 fi
 if [[ ! -e /lib/modules/$KREL/build/Makefile ]]; then
+	apt_refresh
 	apt-get install -y linux-headers-vendor-sun60iw2 || apt-get install -y "linux-headers-$KREL" || true
 fi
 [[ -e /lib/modules/$KREL/build/Makefile ]] ||
@@ -290,8 +312,8 @@ if is_foreign "$kdir/scripts/basic/fixdep" || is_foreign "$kdir/scripts/mod/modp
 fi
 
 echo "==> Runtime libraries"
-apt-get install -y --no-install-recommends libnl-3-200 libnl-genl-3-200 libnl-route-3-200 libusb-1.0-0 libssl3t64 2>/dev/null ||
-	apt-get install -y --no-install-recommends libnl-3-200 libnl-genl-3-200 libnl-route-3-200 libusb-1.0-0 libssl3
+apt_need libnl-3-200 libnl-genl-3-200 libnl-route-3-200 libusb-1.0-0
+apt_need libssl3t64 2>/dev/null || apt_need libssl3
 
 echo "==> Kernel module (DKMS: $DKMS_NAME/$DKMS_VER)"
 src="${MORSE_DRIVER_SRC:-}"
@@ -338,6 +360,9 @@ rm -f /lib/firmware/morse/bcf_custom.bin
 if [[ -n $HALOW_BCF ]]; then
 	install -m 0644 "$HALOW_BCF" /lib/firmware/morse/bcf_custom.bin
 	ln -sf bcf_custom.bin /lib/firmware/morse/bcf_default.bin
+elif [[ -f /lib/firmware/morse/bcf_default.bin && $(readlink /lib/firmware/morse/bcf_default.bin) != bcf_HC01P-V2.bin ]]; then
+	# Someone pointed the link at a BCF for another region or module.
+	echo "Keeping your board config: bcf_default.bin -> $(readlink /lib/firmware/morse/bcf_default.bin || echo 'your own file')"
 else
 	ln -sf bcf_HC01P-V2.bin /lib/firmware/morse/bcf_default.bin
 fi
@@ -391,9 +416,33 @@ udevadm control --reload 2>/dev/null || true
 echo "==> NetworkManager and example configs"
 install -D -m 0644 etc/NetworkManager/conf.d/99-unmanaged-halow.conf /etc/NetworkManager/conf.d/99-unmanaged-halow.conf
 systemctl reload NetworkManager 2>/dev/null || true
-for f in configs/*.conf; do
-	[[ -e /etc/$(basename "$f") ]] || install -m 0600 "$f" /etc/
-done
+if [[ ! -e /etc/wpa_supplicant_s1g.conf ]]; then
+	install -m 0600 configs/wpa_supplicant_s1g.conf /etc/
+	sed -i "s/^country=.*/country=$COUNTRY/" /etc/wpa_supplicant_s1g.conf
+fi
+if [[ ! -e /etc/hostapd_s1g.conf ]]; then
+	# The example password is public, so every new access point gets its own.
+	pw="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+	[[ ${#pw} -eq 16 ]] || die "could not generate a password"
+	install -m 0600 configs/hostapd_s1g.conf /etc/
+	sed -i "s/^country_code=.*/country_code=$COUNTRY/; s/^sae_password=.*/sae_password=$pw/" /etc/hostapd_s1g.conf
+	echo "Generated a random access point password: see sae_password in /etc/hostapd_s1g.conf"
+else
+	# Up to v1.0.3 the example config lacked these two lines. Without the first,
+	# stations that require management frame protection (as WPA3 does) ignore the
+	# access point; without the second, hostapd_cli_s1g can't connect.
+	if grep -Eq '^wpa_key_mgmt=SAE[[:space:]]*$' /etc/hostapd_s1g.conf && ! grep -q '^ieee80211w=' /etc/hostapd_s1g.conf; then
+		sed -Ei '/^wpa_key_mgmt=SAE[[:space:]]*$/a ieee80211w=2' /etc/hostapd_s1g.conf
+		echo "Added ieee80211w=2 (management frame protection) to /etc/hostapd_s1g.conf"
+	fi
+	if ! grep -q '^ctrl_interface=' /etc/hostapd_s1g.conf; then
+		sed -i '0,/^interface=/s|^interface=.*|&\nctrl_interface=/var/run/hostapd_s1g|' /etc/hostapd_s1g.conf
+		echo "Added ctrl_interface to /etc/hostapd_s1g.conf, for hostapd_cli_s1g"
+	fi
+fi
+cc="$(sed -n 's/^country_code=\([A-Z]*\).*/\1/p' /etc/hostapd_s1g.conf | head -n1)"
+[[ $cc == "$COUNTRY" ]] || warn "the driver's country is $COUNTRY but /etc/hostapd_s1g.conf has country_code=$cc; make them match"
+[[ $COUNTRY == US ]] || echo "Country $COUNTRY: also set a channel and op_class that are legal there in /etc/hostapd_s1g.conf, and use a matching BCF."
 
 echo "==> Startup service (optional)"
 # Before v1.0.2 these files named the interface wlan1. Any other name is left alone.
@@ -403,6 +452,45 @@ install -m 0755 sbin/halow-up /usr/local/sbin/halow-up
 install -m 0644 etc/systemd/system/halow.service /etc/systemd/system/halow.service
 [[ -e /etc/default/halow ]] || install -m 0644 etc/default/halow /etc/default/halow
 systemctl daemon-reload
+
+# Access point: optionally hand out addresses with dnsmasq (run by halow-up).
+setup_dhcp_server() {
+	local ans="${HALOW_DHCP:-}" addr range
+	if [[ -z $ans && -t 0 ]]; then
+		read -r -p "Hand out addresses to HaLow clients (DHCP)? [Y/n]: " ans || ans=n
+		ans="${ans:-y}"
+	fi
+	case "$ans" in
+	[Yy]*) ;;
+	[Nn]*) range= ;;
+	"") return 0 ;; # no answer and no terminal: leave the setting alone
+	*) die "HALOW_DHCP must be y or n" ;;
+	esac
+	if [[ -z ${range+set} ]]; then
+		addr="$(sed -n 's/^AP_ADDR=//p' /etc/default/halow)"
+		if [[ ! $addr =~ ^([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+/24$ ]]; then
+			warn "AP_ADDR=$addr is not a /24 network. Set AP_DHCP_RANGE in /etc/default/halow yourself."
+			return 0
+		fi
+		range="${BASH_REMATCH[1]}.50,${BASH_REMATCH[1]}.150"
+		if ! apt_need dnsmasq-base; then
+			warn "could not install dnsmasq-base, so DHCP stays off. Run the installer again with internet access."
+			return 0
+		fi
+	fi
+	if grep -q '^AP_DHCP_RANGE=' /etc/default/halow; then
+		sed -i "s/^AP_DHCP_RANGE=.*/AP_DHCP_RANGE=$range/" /etc/default/halow
+	else
+		printf '\n# AP mode: DHCP address range for clients (needs dnsmasq-base). Empty turns DHCP off.\nAP_DHCP_RANGE=%s\n' "$range" >> /etc/default/halow
+	fi
+}
+
+# Station: neither tested image has a DHCP client that halow-up can run.
+setup_dhcp_client() {
+	grep -q '^STA_ADDR=dhcp' /etc/default/halow || return 0
+	command -v dhcpcd >/dev/null || command -v dhclient >/dev/null || command -v udhcpc >/dev/null ||
+		apt_need dhcpcd-base || warn "no DHCP client. Install dhcpcd-base, or set STA_ADDR in /etc/default/halow"
+}
 
 mode="${HALOW_AUTOSTART:-}"
 if [[ -z $mode && -t 0 ]]; then
@@ -417,6 +505,7 @@ fi
 case "${mode:-none}" in
 ap | sta)
 	sed -i "s/^HALOW_MODE=.*/HALOW_MODE=$mode/" /etc/default/halow
+	if [[ $mode == ap ]]; then setup_dhcp_server; else setup_dhcp_client; fi
 	systemctl enable halow.service
 	echo "halow.service enabled in $mode mode. Edit /etc/default/halow and the $([[ $mode == ap ]] && echo hostapd_s1g || echo wpa_supplicant_s1g).conf SSID and password before rebooting."
 	;;

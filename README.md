@@ -179,11 +179,12 @@ Settings are in `/etc/default/halow`:
 HALOW_MODE=ap            # ap or sta
 HALOW_IF=halow0
 AP_ADDR=10.42.0.1/24     # AP mode
+AP_DHCP_RANGE=           # AP mode: e.g. 10.42.0.50,10.42.0.150, empty for no DHCP
 STA_ADDR=dhcp            # STA mode: dhcp or e.g. 10.42.0.2/24
 STA_GATEWAY=             # STA mode, static address only
 ```
 
-Change the SSID and password in the hostapd or wpa_supplicant config **before** you enable the service. To manage it later:
+A new access point gets a random password: see `sae_password` in `/etc/hostapd_s1g.conf`, and put the same one in `/etc/wpa_supplicant_s1g.conf` on the station. Set the SSID and password **before** you enable the service. To manage it later:
 
 ```bash
 sudo systemctl enable --now halow    # turn on
@@ -192,7 +193,16 @@ systemctl status halow               # check
 journalctl -u halow -b               # logs
 ```
 
-The service loads the driver, waits up to 30 seconds for `halow0` to appear, and restarts itself if it fails. In AP mode it does not hand out addresses. If clients need DHCP, run `dnsmasq` on `halow0` too.
+The service loads the driver, waits up to 30 seconds for `halow0` to appear, and restarts itself if it fails. 
+
+In AP mode the installer also asks whether to hand out addresses to clients (or set `HALOW_DHCP=y` or `n`). That installs `dnsmasq-base` and sets `AP_DHCP_RANGE`. Clients get an address only, with no gateway or DNS server, because the installer does not set the board up as a router. In station mode with `STA_ADDR=dhcp` the installer adds `dhcpcd-base`.
+
+To see the access point's state and connected stations:
+
+```bash
+sudo hostapd_cli_s1g -i halow0 status
+sudo hostapd_cli_s1g -i halow0 all_sta
+```
 
 ## Running an AP or station by hand
 
@@ -205,7 +215,7 @@ sudo hostapd_s1g /etc/hostapd_s1g.conf
 
 # Station
 sudo wpa_supplicant_s1g -D nl80211 -i halow0 -c /etc/wpa_supplicant_s1g.conf -B
-sudo dhclient halow0
+sudo dhcpcd halow0        # from the dhcpcd-base package
 ```
 
 Without a second HaLow radio, see the end of [Troubleshooting](#troubleshooting) for ways to confirm transmission.
@@ -214,9 +224,9 @@ Without a second HaLow radio, see the end of [Troubleshooting](#troubleshooting)
 
 HaLow runs in sub-GHz bands that differ by country, so three things have to agree:
 
-1. **The driver's country**: `country=` in `/etc/modprobe.d/morse.conf` (the installer writes `HALOW_COUNTRY`, default `US`). Change it and reload with `sudo modprobe -r morse && sudo modprobe morse`.
+1. **The driver's country**: `country=` in `/etc/modprobe.d/morse.conf` (the installer writes `HALOW_COUNTRY`; without it, it keeps the country already set, or uses `US`). Change it and reload with `sudo modprobe -r morse && sudo modprobe morse`.
 2. **The hostapd or wpa_supplicant country**: `country_code=` in `/etc/hostapd_s1g.conf` and `country=` in `/etc/wpa_supplicant_s1g.conf`. Pick a channel that is legal there.
-3. **The board config file**: the BCF holds the channel masks and TX power limits. The included `bcf_HC01P-V2.bin` is Morse Micro's `bcf_mf08651_us.bin`, for the US 902–928 MHz band. Morse Micro also publishes `bcf_mf08651_jp.bin` in [morse-firmware](https://github.com/MorseMicro/morse-firmware/tree/main/bcf/morsemicro). For another BCF, copy it to `/lib/firmware/morse/` and point the `bcf_default.bin` link at it.
+3. **The board config file**: the BCF holds the channel masks and TX power limits. The included `bcf_HC01P-V2.bin` is Morse Micro's `bcf_mf08651_us.bin`, for the US 902–928 MHz band. Morse Micro also publishes `bcf_mf08651_jp.bin` in [morse-firmware](https://github.com/MorseMicro/morse-firmware/tree/main/bcf/morsemicro). For another BCF, copy it to `/lib/firmware/morse/` and point the `bcf_default.bin` link at it. The installer keeps that link when you run it again.
 
 The HT-HC01P V2 is a 902–928 MHz module. For Europe (863–868 MHz) and other regions you need a module made for that band; the BCF alone does not change the RF front end. You are responsible for operating within your local rules.
 
@@ -228,7 +238,7 @@ The example configs use US channel 40 (4 MHz wide, centred on 922 MHz, `op_class
 - **Prebuilt userspace tools** (`bin/`) are built for Debian Trixie arm64. On other releases, build them from Morse Micro's `morse_cli` and `hostap` repos.
 - **Not tested with a second HaLow radio yet**, so association, throughput and range have not been measured. Transmission was confirmed on 920–924 MHz.
 - **US BCF only** in the bundle (see above).
-- In AP mode the service does not run a DHCP server. Run `dnsmasq` on `halow0` if clients need addresses.
+- The board is not set up as a router, so HaLow clients do not get internet access through it.
 
 ## Troubleshooting
 
@@ -244,6 +254,7 @@ The example configs use US channel 40 (4 MHz wide, centred on 922 MHz, `op_class
 | `halow0` doesn't appear | `dmesg | grep -i morse`. Look for firmware or BCF load errors, and check `/lib/firmware/morse/` holds `mm6108.bin` and `bcf_default.bin`. |
 | The HaLow radio is still called `wlan0` or `wlan1` | Check `/etc/systemd/network/10-halow.link` exists, then reboot. |
 | NetworkManager takes over `halow0` | Check `/etc/NetworkManager/conf.d/99-unmanaged-halow.conf`, then `sudo systemctl reload NetworkManager`. |
+| A station finds the access point but never joins | The access point config needs `ieee80211w=2` next to `wpa_key_mgmt=SAE`. Installs from v1.0.3 or older lack it; run the new installer. |
 | `hostapd_s1g` rejects the channel | The channel isn't allowed for the country set in the config, or the driver's `country=` differs from it. |
 | `halow.service` keeps restarting | `journalctl -u halow -b`. |
 

@@ -3,7 +3,7 @@
 # Settings come from /etc/default/halow.
 set -euo pipefail
 
-HALOW_MODE=ap HALOW_IF=halow0 AP_ADDR=10.42.0.1/24 STA_ADDR=dhcp STA_GATEWAY='' WAIT_SECS=30
+HALOW_MODE=ap HALOW_IF=halow0 AP_ADDR=10.42.0.1/24 STA_ADDR=dhcp AP_DHCP_RANGE='' STA_GATEWAY='' WAIT_SECS=30
 [[ -r /etc/default/halow ]] && . /etc/default/halow
 
 log() { echo "halow: $*"; }
@@ -23,6 +23,20 @@ case "$HALOW_MODE" in
 ap)
 	[[ -r /etc/hostapd_s1g.conf ]] || { log "/etc/hostapd_s1g.conf missing"; exit 1; }
 	ip addr add "$AP_ADDR" dev "$HALOW_IF"
+	if [[ -n $AP_DHCP_RANGE ]]; then
+		if command -v dnsmasq >/dev/null; then
+			# Addresses only: options 3 and 6 stay empty because this board is not set
+			# up as a router or DNS server. systemd stops dnsmasq with the service.
+			log "handing out addresses $AP_DHCP_RANGE"
+			dnsmasq --conf-file=/dev/null --keep-in-foreground --log-facility=- --pid-file= --port=0 \
+				--interface="$HALOW_IF" --except-interface=lo --bind-dynamic \
+				--dhcp-range="$AP_DHCP_RANGE,12h" --dhcp-authoritative \
+				--dhcp-option=3 --dhcp-option=6 \
+				--dhcp-leasefile="${STATE_DIRECTORY:-/var/lib/halow}/dhcp.leases" &
+		else
+			log "AP_DHCP_RANGE is set but dnsmasq is missing (sudo apt install dnsmasq-base)"
+		fi
+	fi
 	log "starting access point on $HALOW_IF ($AP_ADDR)"
 	exec /usr/local/bin/hostapd_s1g /etc/hostapd_s1g.conf
 	;;
@@ -31,7 +45,8 @@ sta)
 	log "joining HaLow network on $HALOW_IF"
 	/usr/local/bin/wpa_supplicant_s1g -D nl80211 -i "$HALOW_IF" -c /etc/wpa_supplicant_s1g.conf &
 	wpa_pid=$!
-	trap 'kill "$wpa_pid" 2>/dev/null' EXIT TERM INT
+	trap 'kill "$wpa_pid" 2>/dev/null || true' EXIT
+	trap 'exit 0' TERM INT # systemctl stop is not a failure
 	if [[ "$STA_ADDR" == dhcp ]]; then
 		if command -v dhcpcd >/dev/null; then
 			dhcpcd -b -q "$HALOW_IF"
